@@ -1,0 +1,920 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Class Vault - Ultimate Edition</title>
+    
+    <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+    <link href='https://unpkg.com/boxicons@2.1.4/css/boxicons.min.css' rel='stylesheet'>
+    
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/vanilla-tilt/1.8.0/vanilla-tilt.min.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.1/firebase-database-compat.js"></script>
+
+    <style>
+        /* =======================================================
+           1. CẤU HÌNH CHUNG & CHỐNG COPY
+           ======================================================= */
+        :root { --glass-bg: rgba(255,255,255,0.25); --glass-border: rgba(255,255,255,0.5); --text-dark: #3e2723; }
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Nunito', sans-serif; }
+
+        body {
+            background: linear-gradient(-45deg, #ff758c, #ff7eb3, #a18cd1, #fbc2eb, #84fab0, #8fd3f4, #ffb199);
+            background-size: 600% 600%; animation: aurora 20s ease infinite; color: var(--text-dark);
+            height: 100vh; width: 100vw; overflow: hidden; display: flex; justify-content: center; align-items: center;
+            -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+            cursor: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='40' height='40' style='font-size:24px;'><text y='24'>✨</text></svg>") 12 12, auto;
+        }
+
+        @keyframes aurora { 0% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } 100% { background-position: 0% 50%; } }
+        button, .card, .phase-card, .avatar-box { cursor: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='40' height='40' style='font-size:24px;'><text y='24'>👆</text></svg>") 12 12, pointer !important; }
+
+        .glass-panel { background: var(--glass-bg); backdrop-filter: blur(20px); border: 1px solid var(--glass-border); box-shadow: 0 10px 40px rgba(0,0,0,0.1); border-radius: 24px; }
+
+        /* Mưa Rơi */
+        .petal { position: fixed; top: -10%; z-index: 0; pointer-events: none; animation: fall linear infinite; }
+        @keyframes fall { 0% { transform: translateY(-10vh) rotate(0deg) scale(0.5); opacity: 0; } 10%, 90% { opacity: 0.8; } 100% { transform: translateY(110vh) rotate(360deg) scale(1.2); opacity: 0; } }
+        
+        /* Toast Thông báo */
+        #liveToastContainer { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); z-index: 9000; display: flex; flex-direction: column; gap: 10px; align-items: center; pointer-events: none; }
+        .live-toast { background: rgba(0,0,0,0.8); color: white; padding: 12px 25px; border-radius: 30px; font-weight: 800; font-size: 15px; display: flex; align-items: center; gap: 10px; animation: toastInOut 4s forwards; box-shadow: 0 5px 15px rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.3); }
+        @keyframes toastInOut { 0% { opacity: 0; transform: translateY(20px); } 10%, 90% { opacity: 1; transform: translateY(0); } 100% { opacity: 0; transform: translateY(-20px); } }
+
+        /* =======================================================
+           2. UI THẺ HỌC SINH (ID CARD) - ĐẸP & CHUYÊN NGHIỆP
+           ======================================================= */
+        #idCardModal { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(0,0,0,0.85); z-index: 9999; display: none; justify-content: center; align-items: center; flex-direction: column; backdrop-filter: blur(5px); }
+        
+        .student-id-card { 
+            background: #fff; width: 90%; max-width: 500px; border-radius: 20px; overflow: hidden; 
+            box-shadow: 0 20px 50px rgba(0,0,0,0.5), 0 0 0 8px rgba(255,117,140,0.3); position: relative;
+            transform: scale(0.8); opacity: 0; transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+        .student-id-card.show { transform: scale(1); opacity: 1; }
+        
+        .id-header { background: linear-gradient(135deg, #ff758c, #ff7eb3); padding: 20px; text-align: center; color: white; border-bottom: 5px solid #ff4757; }
+        .id-header h2 { font-size: 24px; font-weight: 900; margin: 0; text-transform: uppercase; letter-spacing: 1px;}
+        .id-header p { font-size: 14px; font-weight: 700; margin: 5px 0 0 0; opacity: 0.9; }
+
+        .id-body { display: flex; padding: 25px; gap: 20px; background: url('https://www.transparenttextures.com/patterns/stardust.png'); align-items: center;}
+        
+        /* KHU VỰC TẢI ẢNH KÉO THẢ */
+        .id-photo-container { 
+            width: 140px; height: 180px; border: 3px dashed #ff758c; border-radius: 15px; 
+            display: flex; justify-content: center; align-items: center; text-align: center; 
+            background: rgba(255,117,140,0.1); cursor: pointer; position: relative; overflow: hidden; flex-shrink: 0;
+        }
+        .id-photo-container:hover { background: rgba(255,117,140,0.2); }
+        .id-photo-container span { color: #ff758c; font-weight: 800; font-size: 14px; pointer-events: none; padding: 10px; }
+        .id-photo-container input[type="file"] { position: absolute; top: 0; left: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+        .id-photo-preview { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; display: none; z-index: 2; }
+
+        .id-info { flex: 1; text-align: left; }
+        .id-info h3 { font-size: 28px; font-weight: 900; color: #d63031; margin-bottom: 5px; text-transform: uppercase; line-height: 1.2;}
+        .id-info .id-label { font-size: 12px; color: #888; font-weight: 800; text-transform: uppercase; margin-top: 10px; }
+        .id-info .id-value { font-size: 16px; font-weight: 800; color: #333; margin-bottom: 5px; }
+        
+        /* KHU VỰC DANH HIỆU */
+        .title-tags { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 5px; }
+        .title-tag { background: #ff4757; color: white; padding: 5px 10px; border-radius: 8px; font-size: 12px; font-weight: 900; box-shadow: 0 2px 5px rgba(255,71,87,0.4); }
+        .title-tag.gold { background: #e1b12c; box-shadow: 0 2px 5px rgba(225,177,44,0.4); }
+
+        .id-footer { background: #f8f9fa; padding: 15px 25px; text-align: center; border-top: 1px dashed #ccc; font-style: italic; font-weight: 700; color: #555; font-size: 14px; }
+        
+        .btn-close-modal { margin-top: 25px; background: white; color: #ff4757; border: none; padding: 12px 30px; border-radius: 30px; font-weight: 900; font-size: 16px; cursor: pointer; box-shadow: 0 5px 15px rgba(0,0,0,0.2); }
+
+        /* =======================================================
+           3. UI LOGIN & BACKGROUNDS
+           ======================================================= */
+        #loginBackgrounds { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; z-index: 1; background: #000; transition: opacity 1s ease; }
+        .desktop-slideshow { width: 100%; height: 100%; position: relative; }
+        .bg-slide { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background-size: cover; background-position: center; opacity: 0; transition: opacity 1.5s; filter: brightness(0.65); }
+        .bg-slide.active { opacity: 1; }
+        .mobile-filmstrip { width: 100%; height: 100%; overflow: hidden; display: none; }
+        .film-track { display: flex; height: 100%; width: max-content; animation: scrollFilm 40s linear infinite; filter: brightness(0.65); }
+        .film-track img { height: 100%; width: auto; object-fit: cover; pointer-events: none; }
+        @keyframes scrollFilm { 0% { transform: translateX(0); } 100% { transform: translateX(-50%); } }
+
+        #loginScreen { width: 90%; max-width: 450px; padding: 50px 40px; text-align: center; position: absolute; z-index: 100; transition: 0.5s; }
+        #loginScreen h1 { font-size: 50px; font-weight: 900; color: #fff; text-shadow: 0 4px 15px rgba(0,0,0,0.4); margin-bottom: 5px; }
+        .input-group { position: relative; margin-bottom: 25px; }
+        .input-group input { width: 100%; padding: 18px 50px 18px 25px; background: rgba(255,255,255,0.9); border: 2px solid white; border-radius: 30px; font-size: 18px; font-weight: 800; color: #333;}
+        .input-group i { position: absolute; right: 25px; top: 50%; transform: translateY(-50%); font-size: 24px; color: #ff758c; }
+        .btn-primary { width: 100%; padding: 15px 25px; background: linear-gradient(135deg, #ff758c, #ff7eb3); border: none; border-radius: 30px; color: white; font-weight: 900; font-size: 18px; box-shadow: 0 8px 25px rgba(255, 117, 140, 0.4); transition: 0.2s; text-transform: uppercase; }
+        .btn-primary:active { transform: scale(0.95); }
+
+        /* =======================================================
+           4. DASHBOARD (SẢNH CHÍNH)
+           ======================================================= */
+        @keyframes fadeUp { from { opacity: 0; transform: translateY(30px); } to { opacity: 1; transform: translateY(0); } }
+        #dashboardScreen { display: none; width: 100%; max-width: 1200px; height: 100vh; padding: 20px; padding-bottom: 120px; flex-direction: column; gap: 20px; z-index: 10; overflow-y: auto; }
+        #dashboardScreen .glass-panel { animation: fadeUp 0.8s cubic-bezier(0.16, 1, 0.3, 1) forwards; opacity: 0; }
+        
+        .welcome-text { font-size: 40px; font-weight: 900; color: #fff; text-shadow: 0 3px 10px rgba(0,0,0,0.3); text-align: center; margin-top: 20px; }
+        .dashboard-layout { display: grid; grid-template-columns: 320px 1fr 300px; gap: 25px; margin-top: 10px; }
+        .phases-panel { display: grid; grid-template-columns: repeat(2, 1fr); gap: 25px; }
+        
+        .phase-card { padding: 40px 20px; text-align: center; transform-style: preserve-3d; transition: 0.3s; display: flex; flex-direction: column; align-items: center; justify-content: center; background: linear-gradient(135deg, rgba(255,255,255,0.5), rgba(255,255,255,0.1)); border: 2px solid rgba(255,255,255,0.6); border-radius: 24px; }
+        .phase-card:hover:not(.locked) { border-color: #fff; box-shadow: 0 20px 50px rgba(255, 117, 140, 0.4), inset 0 0 20px rgba(255, 255, 255, 0.6); transform: translateY(-5px); }
+        .phase-card i.icon-main { font-size: 65px; margin-bottom: 15px; color: #ff4757; transform: translateZ(50px); filter: drop-shadow(0 5px 10px rgba(0,0,0,0.1));}
+        .phase-card h3 { font-size: 26px; font-weight: 900; color: #333; transform: translateZ(40px); margin-bottom: 5px;}
+        .phase-card p { font-size: 16px; color: #555; transform: translateZ(30px); font-weight: 800; text-transform: uppercase; }
+        .phase-card.locked { opacity: 0.65; cursor: not-allowed; filter: grayscale(0.8); } .phase-card.locked i { color: #888; }
+        
+        .list-panel { padding: 25px; height: 420px; overflow-y: auto; background: rgba(255,255,255,0.35); }
+        .list-panel h3 { color: #d63031; margin-bottom: 20px; font-size: 24px; font-weight: 900; text-align: center; text-transform: uppercase; letter-spacing: 1px;}
+        .list-item { display: flex; justify-content: space-between; padding: 15px 0; border-bottom: 1px dashed rgba(255,255,255,0.6); font-size: 17px; font-weight: 800; color: #2d3436; align-items: center;}
+        .badge { font-size: 20px; margin-left: 6px; filter: drop-shadow(0 2px 2px rgba(0,0,0,0.2)); cursor: help; }
+
+        /* Tools & Settings */
+        #toggleAudioBtn { position: fixed; top: 15px; right: 15px; z-index: 2001; width: 50px; height: 50px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 26px; color: #fff; background: #ff758c; border: 2px solid #fff; box-shadow: 0 4px 15px rgba(255,117,140,0.5); }
+        .audio-controls { position: fixed; top: 80px; right: 15px; z-index: 2000; padding: 20px; flex-direction: column; gap: 15px; background: rgba(255,255,255,0.95); }
+        .audio-row { display: flex; align-items: center; gap: 15px; font-weight: 800; color: #ff758c; }
+        
+        .user-tools { position: fixed; bottom: 20px; left: 20px; z-index: 2000; display: flex; gap: 12px; }
+        .admin-tools { position: fixed; bottom: 20px; right: 20px; z-index: 2000; display: none; flex-direction: column; gap: 12px; align-items: flex-end;}
+        .btn-tool { padding: 12px 25px; border-radius: 30px; border: 2px solid rgba(255,255,255,0.5); font-weight: 900; color: white; box-shadow: 0 5px 15px rgba(0,0,0,0.2); font-size: 14px; text-transform: uppercase; transition: 0.2s;}
+        .btn-tool:hover { transform: translateY(-3px); border-color: #fff; }
+
+        /* =======================================================
+           5. MINIGAMES & MAPS
+           ======================================================= */
+        .game-view { display: none; width: 95%; max-width: 900px; height: 100vh; overflow-y: auto; padding: 20px 0; padding-bottom: 100px; flex-direction: column; align-items: center; z-index: 10; }
+        .mini-game-box { padding: 35px; text-align: center; width: 100%; background: linear-gradient(135deg, rgba(255,255,255,0.8), rgba(255,255,255,0.5));}
+        
+        .game-header { display: flex; justify-content: space-between; width: 100%; margin-bottom: 30px; padding: 18px 40px; font-weight: 900; font-size: 1.4rem; color: #d63031; background: rgba(255,255,255,0.9); border: 2px solid #fff; border-radius: 20px; box-shadow: 0 8px 20px rgba(0,0,0,0.1); }
+        .grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 15px; width: 100%; perspective: 1000px; }
+        .card { aspect-ratio: 1/1; position: relative; transform-style: preserve-3d; transition: transform 0.6s; border-radius: 18px; box-shadow: 0 8px 15px rgba(0,0,0,0.1); }
+        .card.flipped { transform: rotateY(180deg); }
+        .card.matched { visibility: hidden; opacity: 0; transition: visibility 0s 0.6s, opacity 0.6s; }
+        .card-face { position: absolute; width: 100%; height: 100%; backface-visibility: hidden; display: flex; align-items: center; justify-content: center; border-radius: 18px; padding: 5px; border: 4px solid rgba(255,255,255,0.9); }
+        .card-front { background: linear-gradient(135deg, #ff758c, #ff7eb3); color: white; font-size: 2.5rem; }
+        .card-back { background: #fff; transform: rotateY(180deg); border-color: #ff7eb3; font-size: 0.9rem; font-weight: 900; overflow: hidden; color: #333;}
+        
+        .d-pad { display: grid; grid-template-columns: repeat(3, 65px); gap: 15px; justify-content: center; margin-top: 25px; }
+        .d-pad button { touch-action: none; padding: 0; height: 65px; font-size: 28px; border-radius: 20px; }
+        @keyframes idleBounce { 0%, 100% { transform: translateY(0) scale(1); } 50% { transform: translateY(-5px) scaleY(0.95); } }
+        @keyframes moveBounce { 0%, 100% { transform: translateY(0) rotate(0deg); } 25% { transform: translateY(-12px) rotate(-10deg); } 75% { transform: translateY(-12px) rotate(10deg); } }
+        #playerChar { animation: idleBounce 1s infinite ease-in-out; filter: drop-shadow(0px 10px 5px rgba(0,0,0,0.4)); font-size: 45px; display: flex; justify-content: center; align-items: center; line-height: 1;}
+        #playerChar.walking { animation: moveBounce 0.3s infinite linear; }
+        .snake-trail { position: absolute; width: 45px; height: 45px; font-size: 40px; display: flex; justify-content: center; align-items: center; opacity: 0.5; z-index: 9; pointer-events: none; transition: opacity 0.3s; }
+        .inventory-box { position: absolute; top: 15px; left: 15px; background: rgba(255,255,255,0.95); padding: 10px 20px; border-radius: 20px; font-weight: 900; font-size: 18px; color: #ff4757; border: 2px solid #ff4757; box-shadow: 0 4px 10px rgba(0,0,0,0.2); z-index: 100; }
+
+        .avatar-box { font-size: 45px; padding: 10px; border-radius: 15px; background: rgba(0,0,0,0.05); transition: 0.2s; border: 3px solid transparent; width: 70px; height: 70px; display: flex; justify-content: center; align-items: center; }
+        .avatar-box:hover { background: rgba(255,117,140,0.2); border-color: #ff758c; transform: scale(1.1); }
+
+        #wheelCanvas { filter: drop-shadow(0 15px 25px rgba(0,0,0,0.3)); transition: transform 4s cubic-bezier(0.17, 0.67, 0.12, 0.99); }
+        .wheel-pointer { position: absolute; top: -20px; left: 50%; transform: translateX(-50%); font-size: 55px; color: #d63031; z-index: 10; text-shadow: 0 4px 8px rgba(0,0,0,0.3); }
+
+        @media (max-width: 1000px) { .dashboard-layout { grid-template-columns: 1fr; } .desktop-slideshow { display: none; } .mobile-filmstrip { display: block; } }
+        @media (max-width: 600px) { .grid { grid-template-columns: repeat(4, 1fr); } .grid .card:nth-last-child(-n+2) { grid-column: auto; } #toggleAudioBtn { top: auto !important; bottom: 20px !important; right: 20px !important; } .audio-controls { top: auto !important; bottom: 85px !important; right: 20px !important; } .user-tools { bottom: 20px; left: 20px; flex-direction: column; } .admin-tools { bottom: 20px; right: 20px; } .game-header { font-size: 1.1rem; padding: 15px; flex-direction: column; gap: 10px; align-items: center;} }
+    </style>
+</head>
+<body>
+    <div id="liveToastContainer"></div>
+
+    <div id="idCardModal">
+        <div class="student-id-card" id="studentIdCard">
+            <div class="id-header">
+                <h2>LỚP 11 AV 3 TRƯỜNG THPT Chuyên Lê Quý Đôn</h2>
+                <p>THẺ CHỨNG NHẬN KỶ NIỆM 8/3/2026 </p>
+            </div>
+            <div class="id-body">
+                <div class="id-photo-container" id="photoDropZone">
+                    <span id="photoHint">📸 Bấm hoặc thả ảnh (3x4) vào đây</span>
+                    <input type="file" id="photoUpload" accept="image/*" onchange="handlePhotoUpload(event)">
+                    <img id="photoPreview" class="id-photo-preview" src="">
+                </div>
+                
+                <div class="id-info">
+                    <div class="id-label">Họ Tên Nàng Thơ</div>
+                    <h3 id="cardName">Tên Người Chơi</h3>
+                    
+                    <div class="id-label" style="margin-top: 5px;">Danh hiệu được phong:</div>
+                    <div class="title-tags" id="cardTitles">
+                        </div>
+                </div>
+            </div>
+            <div class="id-footer" id="cardQuote">
+                "Chúc cậu một đời bình an, một đời hạnh phúc, một đời được yêu thương!"
+            </div>
+        </div>
+        <button class="btn-close-modal" onclick="closeIdCard()">Xong! (Đóng Thẻ)</button>
+    </div>
+
+    <div id="loginBackgrounds">
+        <div class="desktop-slideshow">
+            <div class="bg-slide active" style="background-image: url('https://i.postimg.cc/k5Cnvrmk/580775366-122179722740529617-7763331492931423722-n.jpg');"></div>
+            <div class="bg-slide" style="background-image: url('https://i.postimg.cc/RFXV0gjx/567196584-122176914836529617-9149978307019019835-n-(1).jpg');"></div>
+            <div class="bg-slide" style="background-image: url('https://i.postimg.cc/Qd2BLnr2/543091459-122170939826529617-6386803363307344254-n.jpg');"></div>
+            <div class="bg-slide" style="background-image: url('https://i.postimg.cc/8c5vs7wB/566237116-122176779194529617-1674593694057002871-n.jpg');"></div>
+        </div>
+        <div class="mobile-filmstrip">
+            <div class="film-track">
+                <img src="https://i.postimg.cc/k5Cnvrmk/580775366-122179722740529617-7763331492931423722-n.jpg"><img src="https://i.postimg.cc/RFXV0gjx/567196584-122176914836529617-9149978307019019835-n-(1).jpg"><img src="https://i.postimg.cc/Qd2BLnr2/543091459-122170939826529617-6386803363307344254-n.jpg"><img src="https://i.postimg.cc/8c5vs7wB/566237116-122176779194529617-1674593694057002871-n.jpg">
+                <img src="https://i.postimg.cc/k5Cnvrmk/580775366-122179722740529617-7763331492931423722-n.jpg"><img src="https://i.postimg.cc/RFXV0gjx/567196584-122176914836529617-9149978307019019835-n-(1).jpg"><img src="https://i.postimg.cc/Qd2BLnr2/543091459-122170939826529617-6386803363307344254-n.jpg"><img src="https://i.postimg.cc/8c5vs7wB/566237116-122176779194529617-1674593694057002871-n.jpg">
+            </div>
+        </div>
+    </div>
+
+    <audio id="bgMusic" src="https://cdn.pixabay.com/download/audio/2022/10/14/audio_9939ef00fa.mp3?filename=cheerful-music-122482.mp3" loop></audio>
+    <audio id="sfxFlip" src="https://assets.mixkit.co/active_storage/sfx/2568/2568-preview.mp3"></audio>
+    <audio id="sfxMatch" src="https://assets.mixkit.co/active_storage/sfx/2000/2000-preview.mp3"></audio>
+    <audio id="sfxWin" src="https://assets.mixkit.co/active_storage/sfx/1435/1435-preview.mp3"></audio>
+    <audio id="sfxClick" src="https://assets.mixkit.co/active_storage/sfx/2568/2568-preview.mp3"></audio> 
+    <audio id="sfxError" src="https://assets.mixkit.co/active_storage/sfx/2954/2954-preview.mp3"></audio> 
+    <audio id="sfxAttack" src="https://assets.mixkit.co/active_storage/sfx/2771/2771-preview.mp3"></audio> 
+
+    <button id="toggleAudioBtn" onclick="toggleAudioPanel()"><i class='bx bx-slider-alt'></i></button>
+    <div id="audioPanel" class="glass-panel audio-controls" style="display: none;">
+        <div class="audio-row"><button onclick="toggleBgm()" id="btnBgm" style="background:none; border:none; cursor:pointer; color:#ff758c; font-size:24px;"><i class='bx bxs-music'></i></button><input type="range" id="volBgm" min="0" max="1" step="0.1" value="0.2" oninput="updateVol('bgm')"></div>
+        <div class="audio-row"><button onclick="toggleSfx()" id="btnSfx" style="background:none; border:none; cursor:pointer; color:#ff758c; font-size:24px;"><i class='bx bxs-volume-full'></i></button><input type="range" id="volSfx" min="0" max="1" step="0.1" value="0.8" oninput="updateVol('sfx')"></div>
+    </div>
+
+    <div id="loginScreen" class="glass-panel" data-tilt data-tilt-glare data-tilt-max-glare="0.3" data-tilt-max="10">
+        <form onsubmit="event.preventDefault(); loginUser();" style="position: relative; z-index: 2;">
+            <h1 style="font-family: 'Nunito', sans-serif;">Class Vault</h1>
+            <p style="margin-bottom: 35px; font-weight: 900; font-size: 18px; color: #fff; text-shadow: 0 2px 5px rgba(0,0,0,0.5);">Dành riêng cho 22 bóng hồng 🌸</p>
+            <div class="input-group"><input type="text" id="playerName" placeholder="Tên của nàng thơ..." required><i class='bx bxs-user-heart'></i></div>
+            <div class="input-group"><input type="password" id="vaultCode" placeholder="Mật mã (0803)" required><i class='bx bxs-lock-alt'></i></div>
+            <button type="submit" class="btn-primary" onclick="playSfx('sfxClick')">Giải mã trái tim 🗝️</button>
+        </form>
+    </div>
+
+    <div id="dashboardScreen">
+        <h2 class="welcome-text" id="welcomeText">Xin chào...</h2>
+        
+        <button id="btnProfileCard" class="btn-primary" style="display:none; width:auto; align-self:center; font-size:20px; padding:15px 40px; box-shadow: 0 0 20px #ff7eb3;" onclick="openIdCard()">🎴 XEM THẺ CĂN CƯỚC KỶ NIỆM</button>
+
+        <div style="text-align:center; color:#fff; margin-bottom:10px; font-size:20px; font-weight:900; display:none; background:#ff4757; padding:10px; border-radius:20px; border:2px solid white;" id="globalLockWarning">⚠️ Trò chơi đang bị Admin khóa toàn Server!</div>
+        
+        <div class="dashboard-layout">
+            <div class="glass-panel list-panel">
+                <h3>🏆 Bảng Vàng P1</h3>
+                <div id="lbContent"></div>
+            </div>
+
+            <div class="phases-panel">
+                <div class="phase-card" onclick="playSfx('sfxClick'); openPhase(1)">
+                    <i class='bx bxs-grid-alt icon-main'></i> <h3>Phase 1</h3> <p>Memory Vault</p>
+                </div>
+                <div id="cardPhase2" class="phase-card locked" onclick="playSfx('sfxClick'); openPhase(2)">
+                    <i class='bx bxs-map-alt icon-main'></i> <h3>Phase 2</h3> <p>Khám phá LQD</p>
+                </div>
+                <div id="cardPhase3" class="phase-card locked" onclick="playSfx('sfxClick'); openPhase(3)">
+                    <i class='bx bxs-gift icon-main'></i> <h3>Phase 3</h3> <p>Final Gift</p>
+                </div>
+                <div id="cardPhase4" class="phase-card locked" onclick="playSfx('sfxClick'); openPhase(4)">
+                    <i class='bx bxs-star icon-main'></i> <h3>Bonus</h3> <p>Vòng Quay</p>
+                </div>
+            </div>
+
+            <div class="glass-panel list-panel">
+                <h3>🌸 Nàng Thơ Online</h3>
+                <div style="font-size:12px; text-align:center; color:#555; font-weight: 800; margin-top:-10px; margin-bottom:15px; border-bottom: 1px solid rgba(0,0,0,0.1); padding-bottom: 10px;">Chạm vào icon để xem Danh Hiệu</div>
+                <div id="onlineList"></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="user-tools" id="userTools" style="display: none;">
+        <button class="btn-tool" style="background: #a18cd1;" onclick="changeName()">✏️ Đổi Tên</button>
+        <button class="btn-tool" style="background: #ff758c;" onclick="logout()">🚪 Thoát</button>
+    </div>
+
+    <div class="admin-tools" id="adminTools">
+        <button class="btn-tool" style="background: #3498db;" onclick="viewAdminDashboard()">📊 TIẾN ĐỘ CHUNG</button>
+        <button class="btn-tool" id="btnLockGlobal" style="background: #e67e22;" onclick="toggleGlobalLock()">🔓 Khóa Server</button>
+        <button class="btn-tool" style="background: #2ecc71;" onclick="adminSkipPlayer()">🚁 ĐỘ TRỰC THĂNG</button>
+        <button class="btn-tool" style="background: #e1b12c;" onclick="resetPlayerP2()">🔄 RESET P2 USER</button>
+        <button class="btn-tool" style="background: #ff4757;" onclick="resetDatabase()">🔥 XÓA DB</button>
+    </div>
+
+    <div id="phase1Screen" class="game-view">
+        <button onclick="playSfx('sfxClick'); backToHub()" class="btn-tool" style="align-self: flex-start; background: rgba(255,255,255,0.9); color: #d63031; margin-bottom: 15px;">🔙 Quay lại Sảnh</button>
+        <div class="game-header">
+            <div>🌸 Nhiệm vụ: Lật 11 cặp</div> <div>⏳ <span id="timer">0</span>s</div> <div>🔄 <span id="flips">0</span> lượt</div>
+        </div>
+        <div class="grid" id="gameGrid"></div>
+    </div>
+
+    <div id="phase2Screen" class="game-view">
+        <button onclick="playSfx('sfxClick'); backToHub()" class="btn-tool" style="align-self: flex-start; background: rgba(255,255,255,0.9); color: #d63031; margin-bottom: 15px;">🔙 Quay lại Sảnh</button>
+        <div class="glass-panel mini-game-box" style="position: relative;">
+            
+            <div class="inventory-box">💣 Bom: <span id="ammoCount">0</span></div>
+            <button onclick="attackMenu()" class="btn-primary" style="position: absolute; top: 15px; right: 15px; width: auto; padding: 10px 20px; font-size: 15px; background: linear-gradient(135deg, #ff4757, #ff6b81); z-index: 100;">⚔️ Tấn Công</button>
+
+            <h2 style="color: #d63031; margin-bottom: 10px; font-size:36px; font-weight: 900;">Khám phá LQD 🏫</h2>
+            <p style="font-size: 16px; margin-bottom: 20px; font-weight:800; color: #555;">Trả lời đúng Hộp Quà 🎁 nhận Bom. Sai bị về vạch xuất phát!</p>
+            
+            <div style="perspective: 800px; width: 100%;">
+                <div id="gameMapContainer" style="position: relative; width: 100%; height: 350px; background-image: url('https://i.postimg.cc/xddN0Sb3/Gemini-Generated-Image-e17fbne17fbne17f.png'); background-size: cover; background-position: center; border-radius: 20px; border: 4px solid rgba(255,255,255,0.9); overflow: hidden; transform: rotateX(20deg); transform-style: preserve-3d; box-shadow: 0 20px 40px rgba(0,0,0,0.2);">
+                    <div id="playerChar" style="position: absolute; width: 45px; height: 45px; top: 20px; left: 20px; transition: top 0.15s linear, left 0.15s linear; z-index: 10; transform-origin: bottom center;">🐍</div>
+                    <div id="obstaclesContainer"></div>
+                </div>
+            </div>
+            <div class="d-pad">
+                <div></div><button class="btn-primary" onpointerdown="startMove(0, -1)" onpointerup="stopMove()" onpointerleave="stopMove()">⬆️</button><div></div>
+                <button class="btn-primary" onpointerdown="startMove(-1, 0)" onpointerup="stopMove()" onpointerleave="stopMove()">⬅️</button><button class="btn-primary" style="background: rgba(255,255,255,0.7); box-shadow: none; pointer-events: none; color: #ff758c;">🎮</button><button class="btn-primary" onpointerdown="startMove(1, 0)" onpointerup="stopMove()" onpointerleave="stopMove()">➡️</button>
+                <div></div><button class="btn-primary" onpointerdown="startMove(0, 1)" onpointerup="stopMove()" onpointerleave="stopMove()">⬇️</button><div></div>
+            </div>
+        </div>
+    </div>
+
+    <div id="phase3Screen" class="game-view">
+        <button onclick="playSfx('sfxClick'); backToHub()" class="btn-tool" style="align-self: flex-start; background: rgba(255,255,255,0.9); color: #d63031; margin-bottom: 15px;">🔙 Quay lại Sảnh</button>
+        <div class="glass-panel mini-game-box" style="max-width: 650px;">
+            <h2 style="color: #d63031; font-size:42px; font-weight: 900;">The Final Gift 🎁</h2>
+            <i class='bx bx-party' style="font-size: 70px; color: #ff758c; animation: bounce 2s infinite; filter: drop-shadow(0 5px 10px rgba(0,0,0,0.2));"></i><br>
+            <button class="btn-primary" onclick="claimGift()" style="margin-bottom: 35px; margin-top: 20px; font-size: 20px;">NHẬN QUÀ NÀO!</button>
+            <hr style="border: 0; border-top: 2px dashed rgba(255,255,255,0.8); margin: 25px 0;">
+            <h3 style="color: #d63031; margin-bottom: 15px; font-size: 26px; font-weight: 900;">💌 Lưu Bút Mùa Xuân</h3>
+            <div style="display: flex; gap: 15px; margin-bottom: 25px;">
+                <input type="text" id="guestbookMsg" placeholder="Viết gì đó đi nàng..." style="flex: 1; padding: 15px 20px; border-radius: 20px; border: 2px solid white; outline: none; background: rgba(255,255,255,0.8); font-weight: 800; font-size: 16px;">
+                <button class="btn-primary" style="width: auto; padding: 10px 30px; font-size: 18px;" onclick="sendMsg()">Gửi</button>
+            </div>
+            <div id="messageBoard" style="max-height: 180px; overflow-y: auto; text-align: left; padding: 15px; background: rgba(255,255,255,0.5); border-radius: 20px; border: 1px solid #fff; font-size: 16px;"></div>
+        </div>
+    </div>
+
+    <div id="phase4Screen" class="game-view">
+        <button onclick="playSfx('sfxClick'); backToHub()" class="btn-tool" style="align-self: flex-start; background: rgba(255,255,255,0.9); color: #d63031; margin-bottom: 15px;">🔙 Quay lại Sảnh</button>
+        <div class="glass-panel mini-game-box" style="position: relative;">
+            <h2 style="color: #d63031; font-size:42px; font-weight: 900;">Vòng Quay Nhân Phẩm 🎡</h2>
+            <p style="font-weight: 800; font-size: 18px; color: #555;">Mỗi bạn chỉ được quay đúng 1 lần duy nhất!</p>
+            <div style="position: relative; width: 320px; height: 320px; margin: 30px auto;">
+                <i class='bx bxs-down-arrow wheel-pointer'></i>
+                <canvas id="wheelCanvas" width="320" height="320" style="border-radius:50%; border:6px solid white;"></canvas>
+            </div>
+            <button id="btnSpin" class="btn-primary" onclick="spinWheel()" style="font-size: 22px; padding: 20px; border-radius: 40px;">QUAY NGAY!</button>
+        </div>
+    </div>
+
+    <script>
+        // --- 1. CONFIG & GLOBALS ---
+        const firebaseConfig = { apiKey: "AIzaSyAaXRTaRAuDakIecwzFSoJcT2oVetg-8I4", authDomain: "huybao123.firebaseapp.com", databaseURL: "https://huybao123-default-rtdb.asia-southeast1.firebasedatabase.app", projectId: "huybao123", storageBucket: "huybao123.firebasestorage.app", messagingSenderId: "755614917935", appId: "1:755614917935:web:2ec953fed54b2554926dda" };
+        firebase.initializeApp(firebaseConfig); const db = firebase.database();
+
+        let currentUser = ""; let isAdmin = false; let userProgress = 1; 
+        let globalGameStatus = 'open'; let usersData = {}; let userAmmo = 0; 
+        let myAvatar = localStorage.getItem('myAvatar') || '🐍';
+
+        // Hệ thống Thống Kê (Để tính Danh hiệu)
+        let serverStats = {
+            topSpeedrunner: "", slowestP1: "",
+            topAggressor: "", topVictim: "", topFrogger: "",
+            topMistakes: ""
+        };
+
+        const randomQuotes = [
+            "🌸 Chúc nàng thơ luôn rạng rỡ và tỏa sáng như ánh mặt trời!",
+            "✨ Thế giới thêm xinh đẹp vì có sự hiện diện của cậu. 8/3 vui vẻ!",
+            "💖 Hãy luôn tự tin, mạnh mẽ và hạnh phúc nhé!",
+            "🥰 Nụ cười của cậu là món quà tuyệt vời nhất. Luôn cười tươi nhé!",
+            "🎁 Chúc cậu một đời bình an, một đời hạnh phúc, một đời được yêu thương!"
+        ];
+
+        // --- 2. AUDIO & TOASTS ---
+        const bgMusic = document.getElementById('bgMusic'); let isSfxMuted = false, lastSfxVol = 0.8;
+        const playSfx = (id) => { const a = document.getElementById(id); if(a) { a.volume = document.getElementById('volSfx').value; a.currentTime = 0; a.play().catch(()=>{}); } };
+        function updateVol(type) { if(type === 'bgm') bgMusic.volume = document.getElementById('volBgm').value; }
+        function toggleAudioPanel() { const p = document.getElementById('audioPanel'), i = document.querySelector('#toggleAudioBtn i'); if(p.style.display==='none'){p.style.display='flex';i.className='bx bx-x';}else{p.style.display='none';i.className='bx bx-slider-alt';} playSfx('sfxClick'); }
+        function toggleBgm() { const i = document.querySelector('#btnBgm i'); if(!bgMusic.paused){bgMusic.pause();i.className='bx bx-music';}else{bgMusic.play().catch(()=>{});i.className='bx bxs-music';} playSfx('sfxClick'); }
+        function toggleSfx() { const i = document.querySelector('#btnSfx i'); const s = document.getElementById('volSfx'); if(!isSfxMuted){lastSfxVol=s.value;s.value=0;i.className='bx bxs-volume-mute';isSfxMuted=true;}else{s.value=lastSfxVol>0?lastSfxVol:0.8;i.className='bx bxs-volume-full';isSfxMuted=false;playSfx('sfxClick');} }
+
+        function pushFeed(msg, icon) { db.ref('live_feed').push({ text: msg, icon: icon, time: Date.now() }); }
+        function showToast(msg, icon) { const t = document.createElement('div'); t.className = 'live-toast'; t.innerHTML = `<span style="font-size:24px;">${icon}</span><span>${msg}</span>`; document.getElementById('liveToastContainer').appendChild(t); setTimeout(() => t.remove(), 4000); }
+
+        function triggerFrogRain() {
+            for(let i=0; i<30; i++) {
+                setTimeout(() => {
+                    let f = document.createElement('div'); f.innerHTML = '🐸'; f.className = 'petal';
+                    f.style.left = Math.random() * 100 + 'vw'; f.style.fontSize = (Math.random() * 20 + 30) + 'px'; 
+                    f.style.animationDuration = (Math.random() * 2 + 2) + 's'; f.style.zIndex = '9999';
+                    document.body.appendChild(f); setTimeout(() => f.remove(), 3000);
+                }, i * 100);
+            }
+        }
+
+        // --- 3. LOGIN & SLIDESHOW ---
+        let slideIdx = 0, slideInterval;
+        function startSlideshow() {
+            const slides = document.querySelectorAll('.desktop-slideshow .bg-slide'); if(slides.length === 0) return;
+            slideInterval = setInterval(() => { slides[slideIdx].classList.remove('active'); slideIdx = (slideIdx + 1) % slides.length; slides[slideIdx].classList.add('active'); }, 5000);
+        } startSlideshow();
+
+        window.onload = () => {
+            let savedName = localStorage.getItem('myVaultName');
+            if (savedName && savedName !== "Admin") {
+                db.ref('users/' + savedName.toLowerCase()).once('value', snap => {
+                    if(snap.exists()) {
+                        currentUser = snap.val().name || savedName; userProgress = snap.val().progress || 1; userAmmo = snap.val().ammo || 0;
+                        document.getElementById('ammoCount').innerText = userAmmo;
+                        db.ref('users/' + savedName.toLowerCase()).update({ online: true, lastSeen: Date.now() }); skipLoginUI();
+                    } else { localStorage.removeItem('myVaultName'); }
+                });
+            }
+        };
+
+        function loginUser() {
+            const name = document.getElementById('playerName').value.trim(); const code = document.getElementById('vaultCode').value.trim();
+            if (!name) return Swal.fire('Oops', 'Nàng nhập tên vào nhé!', 'warning');
+            if (name.toLowerCase() === "admin" && code === "vip2026") { isAdmin = true; currentUser = "Admin"; userProgress = 5; document.getElementById('adminTools').style.display = 'flex'; return skipLoginUI(); }
+            if (code !== "0803") return Swal.fire('Sai mật mã!', 'Ngày phái đẹp lên ngôi?', 'error');
+
+            db.ref('users/' + name.toLowerCase()).once('value', (snap) => {
+                if (snap.exists() && localStorage.getItem('myVaultName') !== name.toLowerCase()) { Swal.fire('Trùng tên!', 'Tên này đã có nàng thơ khác dùng rồi!', 'warning'); } 
+                else {
+                    userProgress = snap.exists() ? snap.val().progress : 1; userAmmo = snap.exists() ? (snap.val().ammo || 0) : 0; currentUser = name; localStorage.setItem('myVaultName', name);
+                    document.getElementById('ammoCount').innerText = userAmmo;
+                    if(!snap.exists()) db.ref('users/' + name.toLowerCase()).set({ progress: userProgress, online: true, lastSeen: Date.now(), mistakes: 0, spin: 0, ammo: 0, name: name });
+                    else db.ref('users/' + name.toLowerCase()).update({ online: true, lastSeen: Date.now() });
+                    skipLoginUI();
+                }
+            });
+        }
+
+        function skipLoginUI() {
+            clearInterval(slideInterval); document.getElementById('loginBackgrounds').style.opacity = 0; document.getElementById('loginScreen').style.opacity = 0;
+            document.getElementById('welcomeText').innerText = `Xin chào, ${currentUser} 🌸`; updateHubUI(); bgMusic.volume = document.getElementById('volBgm').value; bgMusic.play().catch(()=>{});
+            setTimeout(() => {
+                document.getElementById('loginBackgrounds').style.display = 'none'; document.getElementById('loginScreen').style.display = 'none';
+                document.getElementById('dashboardScreen').style.display = 'flex'; document.getElementById('userTools').style.display = 'flex';
+                initRealtimeListeners(); pushFeed(`<b>${currentUser}</b> vừa bước vào Sảnh!`, '👋');
+            }, 800);
+        }
+
+        function logout() { if(!isAdmin && currentUser) { db.ref('users/' + currentUser.toLowerCase()).update({ online: false }); } localStorage.removeItem('myVaultName'); localStorage.removeItem('myAvatar'); location.reload(); }
+        function changeName() {
+            Swal.fire({ title: 'Đổi tên', input: 'text', inputValue: currentUser, showCancelButton: true, confirmButtonColor: '#ff7eb3' }).then((r) => {
+                if (r.value && r.value.trim() !== "") {
+                    let oldName = currentUser.toLowerCase(); currentUser = r.value.trim(); localStorage.setItem('myVaultName', currentUser);
+                    db.ref('users/' + oldName).remove(); db.ref('users/' + currentUser.toLowerCase()).set({ progress: userProgress, online: true, lastSeen: Date.now(), mistakes:0, ammo: userAmmo, spin:0, name: currentUser }); location.reload();
+                }
+            });
+        }
+
+        // --- 4. ADMIN & HUB ---
+        function viewAdminDashboard() {
+            let html = `<table style="width:100%; text-align:left; border-collapse: collapse; font-size: 15px;">
+                <tr style="border-bottom: 3px solid #ff758c; color: #ff4757;">
+                    <th style="padding-bottom:10px;">Tên</th><th style="padding-bottom:10px;">Cửa</th><th style="padding-bottom:10px;">💣</th><th style="padding-bottom:10px;">❌ Sai</th><th style="padding-bottom:10px;">Trạng thái</th>
+                </tr>`;
+            for(let key in usersData) {
+                if(key === 'admin') continue; let u = usersData[key];
+                let status = u.online ? '<span style="color:#27ae60; font-weight:bold;">Online</span>' : '<span style="color:#888;">Offline</span>';
+                html += `<tr style="border-bottom: 1px solid #ccc;">
+                    <td style="padding: 10px 0; font-weight:bold; color: #333;">${u.name || key}</td><td><b>P${u.progress}</b></td><td>${u.ammo || 0}</td><td>${u.mistakes || 0}</td><td>${status}</td>
+                </tr>`;
+            } html += `</table>`;
+            Swal.fire({ title: '📊 Bảng Tiến Độ', html: html, width: '600px', confirmButtonText: 'Đóng', confirmButtonColor: '#ff758c' });
+        }
+
+        function adminSkipPlayer() {
+            let opts = Object.keys(usersData).filter(u => u !== "admin").map(u => `<option value="${u}">${usersData[u].name || u} (Đang kẹt ở P${usersData[u].progress})</option>`).join('');
+            if(!opts) return Swal.fire('Trống', 'Chưa có ai đăng nhập để giải cứu!', 'info');
+            Swal.fire({
+                title: 'Độ Trực Thăng 🚁',
+                html: `<div style="text-align:left; font-weight:bold; color:#555;">1. Chọn nàng thơ cần cứu:</div><select id="skipTarget" style="padding:10px; width:100%; border-radius:10px; margin-bottom:15px; font-weight:bold;">${opts}</select>
+                       <div style="text-align:left; font-weight:bold; color:#555;">2. Cấp vé thông hành vào:</div><select id="skipPhase" style="padding:10px; width:100%; border-radius:10px; font-weight:bold;"><option value="2">Mở Cửa Phase 2</option><option value="3" selected>Mở Cửa Nhận Quà (Phase 3)</option><option value="4">Mở Cửa Vòng Quay (Phase 4)</option></select>`,
+                confirmButtonText: '🚀 Bế Lên Qua Màn', showCancelButton: true, confirmButtonColor: '#2ecc71'
+            }).then((r) => {
+                if(r.isConfirmed) {
+                    let target = document.getElementById('skipTarget').value; let targetPhase = parseInt(document.getElementById('skipPhase').value);
+                    db.ref('users/' + target).update({ progress: targetPhase });
+                    Swal.fire('Thành công!', `Đã bế ${usersData[target].name || target} qua màn!`, 'success');
+                    pushFeed(`Cứu viện! Admin vừa điều trực thăng bế <b>${usersData[target].name || target}</b> vượt ải thành công! 🚁`, '😎');
+                }
+            });
+        }
+
+        function resetDatabase() { Swal.fire({ title: 'XÓA DB?', icon: 'warning', showCancelButton: true, confirmButtonColor: '#ff4757' }).then((r) => { if (r.isConfirmed) { db.ref('/').remove(); location.reload(); } }); }
+        function toggleGlobalLock() { let newState = globalGameStatus === 'open' ? 'locked' : 'open'; db.ref('globalStatus').set(newState); pushFeed(`Admin vừa ${newState === 'locked' ? 'khóa' : 'mở'} Server!`, '🚨'); }
+        function resetPlayerP2() {
+            let opts = Object.keys(usersData).filter(u => u !== "admin").map(u => `<option value="${u}">${usersData[u].name || u}</option>`).join('');
+            Swal.fire({ title: 'Reset P2 User 🔒', html: `<select id="resetTarget" style="padding:10px; width:100%; font-size: 16px;">${opts}</select>`, confirmButtonText: '🔄 Reset', showCancelButton: true }).then((r) => {
+                if(r.isConfirmed) { let t = document.getElementById('resetTarget').value; db.ref('users/' + t).update({ progress: 2, ammo: 0, mistakes: 0 }); Swal.fire('Xong!', '', 'success'); }
+            });
+        }
+
+        function updateHubUI() {
+            const p2 = document.getElementById('cardPhase2'); const p3 = document.getElementById('cardPhase3'); const p4 = document.getElementById('cardPhase4');
+            if(userProgress >= 2) { p2.classList.remove('locked'); p2.querySelector('p').innerText = "Đã mở khóa!"; } else { p2.classList.add('locked'); p2.querySelector('p').innerText = "Khám phá LQD"; }
+            if(userProgress >= 3) { p3.classList.remove('locked'); p3.querySelector('p').innerText = "Đã mở khóa!"; document.getElementById('btnProfileCard').style.display = 'block'; } else { p3.classList.add('locked'); p3.querySelector('p').innerText = "Final Gift"; }
+            if(userProgress >= 4) { p4.classList.remove('locked'); p4.querySelector('p').innerText = "Vào Quay Nào!"; } else { p4.classList.add('locked'); p4.querySelector('p').innerText = "Vòng Quay May Mắn"; }
+
+            const cards = document.querySelectorAll(".phase-card"); cards.forEach(c => { if(c.vanillaTilt) c.vanillaTilt.destroy(); });
+            VanillaTilt.init(document.querySelectorAll(".phase-card:not(.locked)"), { max: 15, speed: 400, perspective: 800, scale: 1.05, glare: true, "max-glare": 0.4 });
+        }
+
+        function openPhase(num) {
+            if (globalGameStatus === 'locked' && !isAdmin) return Swal.fire('Server Khóa 🛑', 'Trò chơi bị tạm dừng!', 'warning');
+            if (num > userProgress && !isAdmin) return playSfx('sfxError'); 
+            
+            if (num === 2 && !localStorage.getItem('myAvatar') && !isAdmin) {
+                return Swal.fire({
+                    title: 'Chọn Thú Cưng Nhập Vai',
+                    html: `<div style="display:flex; justify-content:center; flex-wrap: wrap; gap:15px; margin-top:10px;">
+                            <div class="avatar-box" onclick="setAvatar('🐱')">🐱</div><div class="avatar-box" onclick="setAvatar('🐶')">🐶</div>
+                            <div class="avatar-box" onclick="setAvatar('🐰')">🐰</div><div class="avatar-box" onclick="setAvatar('🐍')">🐍</div>
+                            <div class="avatar-box" onclick="setAvatar('🦊')">🦊</div><div class="avatar-box" onclick="setAvatar('🐼')">🐼</div>
+                            <div class="avatar-box" onclick="setAvatar('🐻')">🐻</div><div class="avatar-box" onclick="setAvatar('🐯')">🐯</div>
+                            <div class="avatar-box" onclick="setAvatar('🐧')">🐧</div><div class="avatar-box" onclick="setAvatar('🐷')">🐷</div>
+                        </div>`,
+                    showConfirmButton: false, background: 'rgba(255,255,255,0.95)'
+                });
+            }
+            document.getElementById('dashboardScreen').style.display = 'none'; document.getElementById('userTools').style.display = 'none'; document.querySelectorAll('.game-view').forEach(el => el.style.display = 'none');
+            if (num === 1) startPhase1(); if (num === 2) { document.getElementById('phase2Screen').style.display = 'flex'; initPhase2(); } if (num === 3) document.getElementById('phase3Screen').style.display = 'flex'; if (num === 4) { document.getElementById('phase4Screen').style.display = 'flex'; initWheel(); }
+        }
+
+        function setAvatar(emoji) { playSfx('sfxClick'); localStorage.setItem('myAvatar', emoji); myAvatar = emoji; Swal.close(); openPhase(2); }
+
+        function backToHub() {
+            clearInterval(timerInterval); clearInterval(attackCheckInterval); 
+            document.querySelectorAll('.game-view').forEach(el => el.style.display = 'none');
+            document.getElementById('dashboardScreen').style.display = 'flex'; document.getElementById('userTools').style.display = 'flex'; updateHubUI();
+        }
+
+        // --- 5. REALTIME LISTENERS & STATS PROCESSING ---
+        let lastFeedTime = Date.now();
+        function initRealtimeListeners() {
+            db.ref('globalStatus').on('value', snap => {
+                globalGameStatus = snap.val() || 'open';
+                const btnLock = document.getElementById('btnLockGlobal'); if(btnLock) btnLock.innerHTML = globalGameStatus === 'locked' ? '🔓 Mở Server' : '🔒 Khóa Server';
+                document.getElementById('globalLockWarning').style.display = globalGameStatus === 'locked' ? 'block' : 'none';
+                if (globalGameStatus === 'locked' && !isAdmin && document.querySelector('.game-view[style*="display: flex"]')) { backToHub(); }
+            });
+
+            db.ref('live_feed').limitToLast(1).on('child_added', snap => { let f = snap.val(); if(f.time > lastFeedTime) { lastFeedTime = f.time; showToast(f.text, f.icon); } });
+
+            // Theo dõi lỗi (Mistakes) để tính danh hiệu
+            db.ref('users').on('value', snap => {
+                usersData = snap.val() || {};
+                let maxMistakesCount = 0; serverStats.topMistakes = "";
+                for(let key in usersData) {
+                    if (key !== "admin" && usersData[key].mistakes > maxMistakesCount) {
+                        maxMistakesCount = usersData[key].mistakes; serverStats.topMistakes = key.toLowerCase();
+                    }
+                }
+
+                if (!isAdmin && currentUser && usersData[currentUser.toLowerCase()]) {
+                    let d = usersData[currentUser.toLowerCase()]; userAmmo = d.ammo || 0; document.getElementById('ammoCount').innerText = userAmmo;
+                    if(d.progress < userProgress) { 
+                        userProgress = d.progress; updateHubUI();
+                        if(document.querySelector('.game-view[style*="display: flex"]') && document.getElementById('phase1Screen').style.display !== 'flex') { backToHub(); Swal.fire('🚨', 'Tiến trình đã bị Admin Reset!', 'warning'); }
+                    } else { userProgress = d.progress; updateHubUI(); }
+                } renderOnlineList();
+            });
+
+            // Bảng vàng Phase 1
+            db.ref('leaderboard').on('value', snap => {
+                let scores = [], best = 9999, worst = 0; serverStats.topSpeedrunner = ""; serverStats.slowestP1 = "";
+                snap.forEach(c => { 
+                    let s = c.val(); scores.push(s); 
+                    if(s.time < best) { best = s.time; serverStats.topSpeedrunner = c.key.toLowerCase(); } 
+                    if(s.time > worst) { worst = s.time; serverStats.slowestP1 = c.key.toLowerCase(); } 
+                });
+                scores.sort((a,b) => a.time - b.time || a.moves - b.moves); 
+                document.getElementById('lbContent').innerHTML = scores.length === 0 ? "<p style='color:#666; font-weight:700; text-align:center;'>Chưa có ai.</p>" : scores.slice(0,5).map((s,i) => `<div class="list-item"><span>${i===0?'👑':`#${i+1}`} ${s.name}</span><span>${s.time}s</span></div>`).join('');
+                renderOnlineList();
+            });
+
+            // Theo dõi ném bom (Aggressor, Victim, Frogger)
+            db.ref('attacks').on('value', snap => {
+                let atkCounts = {}, vicCounts = {}, frogCounts = {};
+                let maxAtk = 0, maxVic = 0, maxFrog = 0;
+                serverStats.topAggressor = ""; serverStats.topVictim = ""; serverStats.topFrogger = "";
+                
+                snap.forEach(c => { 
+                    let v = c.val();
+                    let atk = v.attacker.toLowerCase(); let vic = v.target.toLowerCase();
+                    if(v.type !== 'frog') {
+                        atkCounts[atk] = (atkCounts[atk] || 0) + 1; vicCounts[vic] = (vicCounts[vic] || 0) + 1;
+                    } else {
+                        frogCounts[atk] = (frogCounts[atk] || 0) + 1;
+                    }
+                });
+                for(let a in atkCounts) { if(atkCounts[a] > maxAtk) { maxAtk = atkCounts[a]; serverStats.topAggressor = a; } } 
+                for(let v in vicCounts) { if(vicCounts[v] > maxVic) { maxVic = vicCounts[v]; serverStats.topVictim = v; } } 
+                for(let f in frogCounts) { if(frogCounts[f] > maxFrog) { maxFrog = frogCounts[f]; serverStats.topFrogger = f; } } 
+                renderOnlineList();
+            });
+
+            db.ref('attacks').limitToLast(1).on('child_added', snap => {
+                let latest = snap.val();
+                if(latest.target.toLowerCase() === currentUser.toLowerCase() && latest.time > lastAttackTime) {
+                    lastAttackTime = Date.now(); 
+                    if(latest.type === 'frog') {
+                        playSfx('sfxError'); triggerFrogRain(); 
+                        Swal.fire({title: 'Ọp Ộp! 🐸', html: `<b>${latest.attacker}</b> vừa thả ếch vào màn hình của bạn!`, background: 'rgba(200,255,200,0.9)', confirmButtonColor: '#27ae60'});
+                    } 
+                    else if (document.getElementById('phase2Screen').style.display === 'flex' && userProgress < 3) {
+                        playSfx('sfxError'); isQuestionOpen = true; 
+                        Swal.fire({ title: 'BÁO ĐỘNG! 💥', html: `Cậu bị <b>${latest.attacker}</b> ném bom!<br>Trở về vạch xuất phát!`, icon: 'warning', confirmButtonColor: '#ff4757', allowOutsideClick: false }).then(() => { 
+                            playerX = 20; playerY = 20; updatePlayerPos(); initPhase2(); isQuestionOpen = false; 
+                        });
+                    }
+                }
+            });
+
+            db.ref('guestbook').limitToLast(15).on('value', snap => {
+                let msgs = []; snap.forEach(c => msgs.push(c.val()));
+                document.getElementById('messageBoard').innerHTML = msgs.map(m => `<div style="margin-bottom:10px; border-bottom:1px solid rgba(255,255,255,0.4); padding-bottom:8px;"><b>${m.user}:</b> ${m.text}</div>`).reverse().join('');
+            });
+        }
+
+        // TÍNH TOÁN DANH HIỆU BÍ MẬT CHO TỪNG USER
+        function getUserTitles(usernameLower) {
+            let t = []; let d = usersData[usernameLower] || {};
+            if (usernameLower === serverStats.topSpeedrunner && serverStats.topSpeedrunner !== "") t.push({icon: "⚡", name: "Tốc Biến Học Đường", class: "gold"});
+            if (usernameLower === serverStats.slowestP1 && serverStats.slowestP1 !== "") t.push({icon: "🐢", name: "Nữ Hoàng Cao Su", class: ""});
+            if (usernameLower === serverStats.topAggressor && serverStats.topAggressor !== "") t.push({icon: "💣", name: "Trùm Khủng Bố", class: "gold"});
+            if (usernameLower === serverStats.topVictim && serverStats.topVictim !== "") t.push({icon: "🧲", name: "Nam Châm Hút Đạn", class: ""});
+            if (usernameLower === serverStats.topFrogger && serverStats.topFrogger !== "") t.push({icon: "🐸", name: "Nữ Hoàng Ếch Xanh", class: ""});
+            if (usernameLower === serverStats.topMistakes && d.mistakes > 0) t.push({icon: "🎲", name: "Chúa Tể Đoán Lụi", class: ""});
+            if (d.progress >= 3 && d.mistakes === 0) t.push({icon: "📖", name: "Bách Khoa Toàn Thư", class: "gold"});
+            if (d.spin === 1) t.push({icon: "🎡", name: "Test Nhân Phẩm", class: ""});
+            
+            if (t.length === 0) t.push({icon: "🌸", name: "Nàng Thơ Đáng Yêu", class: ""}); // Default
+            return t;
+        }
+
+        function renderOnlineList() {
+            let html = "";
+            for(let key in usersData) {
+                let u = usersData[key];
+                if(u.online && key !== "admin") {
+                    let userTitles = getUserTitles(key);
+                    let badgesHtml = userTitles.map(title => `<span class="badge" title="${title.name}">${title.icon}</span>`).join('');
+                    html += `<div class="list-item"><span>🌸 ${u.name || key} ${badgesHtml}</span><span style="color:#27ae60; font-size:13px; font-weight:900;">● Online</span></div>`;
+                }
+            }
+            document.getElementById('onlineList').innerHTML = html || "<p style='color:#666; font-weight:700; text-align:center;'>Đang vắng vẻ...</p>";
+        }
+
+        // --- 6. DIGITAL PROFILE CARD (THẺ CHỨNG NHẬN) ---
+        function openIdCard() {
+            playSfx('sfxClick');
+            document.getElementById('cardName').innerText = currentUser;
+            
+            // Xử lý danh hiệu
+            let myTitles = getUserTitles(currentUser.toLowerCase());
+            let tagsHtml = myTitles.map(t => `<div class="title-tag ${t.class}">${t.icon} ${t.name}</div>`).join('');
+            document.getElementById('cardTitles').innerHTML = tagsHtml;
+            
+            // Random quote
+            document.getElementById('cardQuote').innerText = `"${randomQuotes[Math.floor(Math.random() * randomQuotes.length)]}"`;
+            
+            // Show modal
+            const modal = document.getElementById('idCardModal');
+            const card = document.getElementById('studentIdCard');
+            modal.style.display = 'flex';
+            setTimeout(() => card.classList.add('show'), 10);
+        }
+
+        function closeIdCard() {
+            playSfx('sfxClick');
+            const card = document.getElementById('studentIdCard');
+            card.classList.remove('show');
+            setTimeout(() => { document.getElementById('idCardModal').style.display = 'none'; }, 400);
+        }
+
+        // Logic Kéo thả & Upload Ảnh
+        function handlePhotoUpload(event) {
+            const file = event.target.files[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    const imgPreview = document.getElementById('photoPreview');
+                    imgPreview.src = e.target.result;
+                    imgPreview.style.display = 'block';
+                    document.getElementById('photoHint').style.display = 'none';
+                    document.getElementById('photoDropZone').style.border = 'none';
+                }
+                reader.readAsDataURL(file);
+            }
+        }
+
+        // Kéo thả ảnh trực tiếp vào khung
+        const dropZone = document.getElementById('photoDropZone');
+        dropZone.addEventListener('dragover', (e) => { e.preventDefault(); dropZone.style.background = 'rgba(255,117,140,0.4)'; });
+        dropZone.addEventListener('dragleave', (e) => { e.preventDefault(); dropZone.style.background = 'rgba(255,117,140,0.1)'; });
+        dropZone.addEventListener('drop', (e) => {
+            e.preventDefault(); dropZone.style.background = 'rgba(255,117,140,0.1)';
+            if (e.dataTransfer.files.length) {
+                document.getElementById('photoUpload').files = e.dataTransfer.files;
+                handlePhotoUpload({target: {files: e.dataTransfer.files}});
+            }
+        });
+
+        // --- 7. GAME 1: MEMORY MATCH ---
+        let flippedCards = [], matchedPairs = 0, totalFlips = 0, totalSeconds = 0, timerInterval;
+        const all22Pairs = [ 
+            [ {id: 1, content: 'Góc sân LQD'}, {id: 1, content: 'Kỷ niệm'} ], [ {id: 2, content: 'PECY'}, {id: 2, content: 'Dance'} ], 
+            [ {id: 3, content: 'NEC'}, {id: 3, content: 'Học bá'} ], [ {id: 4, content: 'Trà sữa'}, {id: 4, content: 'Ngon'} ], 
+            [ {id: 5, content: 'Thanh Xuân'}, {id: 5, content: 'Rực rỡ'} ], [ {id: 6, content: 'Căn Tin'}, {id: 6, content: 'Đói Bụng'} ], 
+            [ {id: 7, content: 'Sân Bóng'}, {id: 7, content: 'Nắng Nóng'} ], [ {id: 8, content: 'Giám Thị'}, {id: 8, content: 'Bắt Bẻ'} ], 
+            [ {id: 9, content: 'Kiểm Tra'}, {id: 9, content: 'Đề Khó'} ], [ {id: 10, content: 'Lớp Mình'}, {id: 10, content: 'Mãi Đỉnh'} ], 
+            [ {id: 11, content: 'Thầy Cô'}, {id: 11, content: 'Đáng Kính'} ] 
+        ];
+
+        function startPhase1() {
+            document.getElementById('phase1Screen').style.display = 'flex'; totalFlips = 0; totalSeconds = 0; matchedPairs = 0; document.getElementById('flips').innerText = totalFlips;
+            let deck = []; [...all22Pairs].sort(() => Math.random() - 0.5).slice(0, 11).forEach(p => { deck.push(p[0]); deck.push(p[1]); }); deck.sort(() => Math.random() - 0.5);
+            const grid = document.getElementById('gameGrid'); grid.innerHTML = '';
+            deck.forEach((data) => {
+                const card = document.createElement('div'); card.classList.add('card'); card.dataset.id = data.id;
+                card.innerHTML = `<div class="card-face card-front">💌</div><div class="card-face card-back">${data.content}</div>`;
+                card.addEventListener('click', () => {
+                    if (flippedCards.length >= 2 || card.classList.contains('flipped') || card.classList.contains('matched')) return;
+                    card.classList.add('flipped'); flippedCards.push(card); playSfx('sfxFlip');
+                    if (flippedCards.length === 2) { 
+                        totalFlips++; document.getElementById('flips').innerText = totalFlips; const [c1, c2] = flippedCards;
+                        if (c1.dataset.id === c2.dataset.id) {
+                            matchedPairs++; playSfx('sfxMatch'); setTimeout(() => { c1.classList.add('matched'); c2.classList.add('matched'); flippedCards = []; if (matchedPairs === 11) winPhase1(); }, 600);
+                        } else { setTimeout(() => { c1.classList.remove('flipped'); c2.classList.remove('flipped'); flippedCards = []; }, 800); }
+                    }
+                }); grid.appendChild(card);
+            });
+            timerInterval = setInterval(() => { totalSeconds++; document.getElementById('timer').innerText = totalSeconds; }, 1000);
+        }
+
+        function winPhase1() {
+            clearInterval(timerInterval); playSfx('sfxWin'); confetti({ particleCount: 150, spread: 70, origin: { y: 0.6 } });
+            if(!isAdmin) {
+                db.ref('leaderboard/' + currentUser.toLowerCase()).once('value', snap => { 
+                    let d = snap.val(); if(!d || totalSeconds < d.time) { db.ref('leaderboard/' + currentUser.toLowerCase()).set({ name: currentUser, time: totalSeconds, moves: totalFlips }); }
+                });
+                if (userProgress < 2) { userProgress = 2; db.ref('users/' + currentUser.toLowerCase()).update({ progress: 2 }); pushFeed(`<b>${currentUser}</b> phá đảo P1 trong ${totalSeconds}s! 🏆`, '⚡'); }
+            }
+            Swal.fire({ title: 'PHASE 1 CLEAR! 🗝️', html: `Chỉ mất <b>${totalSeconds}s</b>.<br>Cửa <b>Phase 2</b> đã mở!`, confirmButtonText: 'Về Sảnh', confirmButtonColor: '#ff7eb3' }).then(() => backToHub());
+        }
+
+        // --- 8. GAME 2: RPG MAP ---
+        let playerX = 20, playerY = 20; const speed = 15; let moveInterval, moveTimer, isQuestionOpen = false, attackCheckInterval, lastAttackTime = Date.now(), activeQuestions = []; let isPhase2DoneHidden = false;
+        const allQuestionsDB = [ { id: 'q1', title: 'Hiệu Bộ', text: 'Thầy hiệu trưởng dạy môn gì?', opts: ['A. Toán', 'B. Lý', 'C. Hóa', 'D. Sinh'], ans: 0 }, { id: 'q2', title: 'Phòng Lab', text: 'Hóa chất nào tráng gương?', opts: ['A. NaCl', 'B. AgNO3/NH3', 'C. H2SO4', 'D. NaOH'], ans: 1 }, { id: 'q3', title: 'Sân Khấu', text: 'CLB nào hay chiếm sân?', opts: ['A. PECY', 'B. LQD Music', 'C. Nhiếp ảnh', 'D. Bóng rổ'], ans: 0 }, { id: 'q4', title: 'Căn tin', text: 'Món bán chạy nhất?', opts: ['A. Bánh mì', 'B. Mì tôm', 'C. Xôi', 'D. Trà sữa'], ans: 1 }, { id: 'q5', title: 'Thư viện', text: 'Mượn sách cần gì?', opts: ['A. Tiền', 'B. Thẻ HS', 'C. Căn cước', 'D. Không cần'], ans: 1 }, { id: 'q6', title: 'Thể Chất', text: 'Môn nào HS hay trốn nhất?', opts: ['A. Cầu lông', 'B. Chạy bền', 'C. Bóng rổ', 'D. Bơi lội'], ans: 1 }, { id: 'q7', title: 'Nhà Xe', text: 'Cổng gửi xe mở lúc mấy giờ?', opts: ['A. 6h00', 'B. 6h15', 'C. 6h30', 'D. 6h45'], ans: 2 }, { id: 'q8', title: 'Giám thị', text: 'Lỗi nào phạt nặng nhất?', opts: ['A. Đi trễ', 'B. Nhuộm tóc', 'C. Đánh nhau', 'D. Cúp học'], ans: 2 } ];
+        const spawnPoints = [ {x: 50, y: 50}, {x: 180, y: 40}, {x: 320, y: 80}, {x: 480, y: 50}, {x: 100, y: 180}, {x: 250, y: 220}, {x: 420, y: 180}, {x: 350, y: 280} ];
+
+        function initPhase2() {
+            playerX = 20; playerY = 20; lastAttackTime = Date.now(); isPhase2DoneHidden = false; document.getElementById('playerChar').innerText = myAvatar;
+            if (userProgress < 3 && !isAdmin) {
+                let shuffled = [...allQuestionsDB].sort(() => Math.random() - 0.5).slice(0, 8); activeQuestions = [];
+                let wpnIdx = []; while(wpnIdx.length < 2) { let r = Math.floor(Math.random() * 8); if(!wpnIdx.includes(r)) wpnIdx.push(r); }
+                for(let i=0; i<8; i++) { let isWeapon = wpnIdx.includes(i); activeQuestions.push({ ...shuffled[i], x: spawnPoints[i].x, y: spawnPoints[i].y, isWeapon: isWeapon, icon: isWeapon ? '🎁' : ['❓','🌸','💌'][Math.floor(Math.random()*3)], active: true }); }
+                clearInterval(attackCheckInterval); attackCheckInterval = setInterval(checkIfBeingAttacked, 2000);
+            } else { activeQuestions = []; clearInterval(attackCheckInterval); }
+            updatePlayerPos(); renderObstacles();
+        }
+
+        function renderObstacles() {
+            const container = document.getElementById('obstaclesContainer'); container.innerHTML = '';
+            if (userProgress >= 3 && !isPhase2DoneHidden) { 
+                container.innerHTML = `<div style="position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); background:rgba(255,255,255,0.95); padding:20px 30px; border-radius:20px; color:#d63031; font-weight:900; font-size:18px; text-align:center; box-shadow:0 10px 25px rgba(0,0,0,0.2); z-index:50; border: 3px solid #ff758c;">🎉 Hoàn thành vòng chơi!<br><span style="font-size:14px; color:#555; font-weight:700;">Tự do dạo chơi.</span><button onclick="isPhase2DoneHidden=true; renderObstacles(); playSfx('sfxClick');" style="position:absolute; top:-10px; right:-10px; background:#ff4757; color:white; border:none; border-radius:50%; width:30px; height:30px; font-weight:bold; font-size:16px;">X</button></div>`; return; 
+            }
+            activeQuestions.forEach(q => { if (q.active) { const obs = document.createElement('div'); obs.innerHTML = q.icon; obs.style.cssText = `position:absolute; left:${q.x}px; top:${q.y}px; font-size:30px; animation:bounce 1s infinite; filter:drop-shadow(0 5px 5px rgba(0,0,0,0.4)); pointer-events:none;`; container.appendChild(obs); } });
+        }
+
+        function createSnakeTrail() {
+            const trail = document.createElement('div'); trail.className = 'snake-trail'; trail.innerText = myAvatar;
+            trail.style.left = playerX + 'px'; trail.style.top = playerY + 'px'; trail.style.transform = document.getElementById('playerChar').style.transform;
+            document.getElementById('gameMapContainer').appendChild(trail); setTimeout(() => { trail.style.opacity = '0'; setTimeout(() => trail.remove(), 300); }, 100);
+        }
+
+        function updatePlayerPos() {
+            const player = document.getElementById('playerChar'); const mapW = document.getElementById('gameMapContainer').offsetWidth || 600; const mapH = 350;
+            if (playerX < 0) playerX = 0; if (playerY < 0) playerY = 0; if (playerX > mapW - 45) playerX = mapW - 45; if (playerY > mapH - 45) playerY = mapH - 45;
+            player.style.left = playerX + 'px'; player.style.top = playerY + 'px'; if(!isQuestionOpen) checkCollision();
+        }
+
+        function checkCollision() {
+            let hitQ = activeQuestions.find(q => q.active && Math.abs(playerX - q.x) <= 35 && Math.abs(playerY - q.y) <= 35);
+            if (hitQ) {
+                isQuestionOpen = true; stopMove(); playSfx('sfxFlip');
+                let htmlOpts = `<div style="display:flex; flex-direction:column; gap:12px; margin-top:20px;">`;
+                hitQ.opts.forEach((opt, idx) => { htmlOpts += `<button class="btn-primary" style="font-size:16px; padding:12px;" onclick="playSfx('sfxClick'); answerQuestion('${hitQ.id}', ${idx}, ${hitQ.ans})">${opt}</button>`; }); htmlOpts += `</div>`;
+                Swal.fire({ title: hitQ.isWeapon ? 'Hộp Quà Bí Ẩn 🎁' : hitQ.title, text: hitQ.text, html: `<div style="font-weight:800; color:#444; font-size:18px;">${hitQ.text}</div>` + htmlOpts, showConfirmButton: false, allowOutsideClick: false, background: 'rgba(255,255,255,0.95)' });
+            }
+        }
+
+        function answerQuestion(qId, selectedIdx, correctIdx) {
+            const qIndex = activeQuestions.findIndex(q => q.id === qId); const qData = activeQuestions[qIndex];
+            if (selectedIdx === correctIdx) {
+                playSfx('sfxMatch'); activeQuestions[qIndex].active = false; renderObstacles(); playerY += 20; updatePlayerPos();
+                if(qData.isWeapon && !isAdmin) {
+                    db.ref('users/' + currentUser.toLowerCase()).update({ ammo: userAmmo + 1 });
+                    Swal.fire({ title: 'Tuyệt vời!', text: 'Nhận được 1 Quả Bom 💣!', icon: 'success', confirmButtonColor: '#2ecc71' }).then(() => { isQuestionOpen = false; if (!activeQuestions.some(q => q.active)) winPhase2(); });
+                } else { 
+                    Swal.fire({ title: 'Chính xác!', text: 'Đã mở!', icon: 'success', timer: 1000, showConfirmButton: false }).then(() => { isQuestionOpen = false; if (!activeQuestions.some(q => q.active)) winPhase2(); }); 
+                }
+            } else {
+                playSfx('sfxError'); 
+                if(!isAdmin) { let curM = usersData[currentUser.toLowerCase()] ? usersData[currentUser.toLowerCase()].mistakes || 0 : 0; db.ref('users/' + currentUser.toLowerCase()).update({ mistakes: curM + 1 }); }
+                Swal.fire({ title: 'Sai rồi!', text: 'Bản đồ đổi! Bị đuổi về vạch xuất phát.', icon: 'error', confirmButtonColor: '#ff4757', allowOutsideClick: false }).then(() => { playerX = 20; playerY = 20; updatePlayerPos(); initPhase2(); isQuestionOpen = false; });
+            }
+        }
+
+        function winPhase2() {
+            setTimeout(() => {
+                playSfx('sfxWin'); confetti();
+                if (userProgress < 3 && !isAdmin) { userProgress = 3; db.ref('users/' + currentUser.toLowerCase()).update({ progress: 3 }); pushFeed(`<b>${currentUser}</b> đã sống sót qua Phase 2! 🛡️`, '🎉'); }
+                Swal.fire('Hoàn Thành Nhiệm Vụ! 🏆', 'Cửa Phase 3 đã mở!', 'success').then(() => backToHub());
+            }, 500);
+        }
+
+        document.addEventListener('keydown', (e) => {
+            if (document.getElementById('phase2Screen').style.display !== 'flex' || isQuestionOpen) return;
+            if (['ArrowUp', 'w', 'ArrowDown', 's', 'ArrowLeft', 'a', 'ArrowRight', 'd'].includes(e.key)) {
+                e.preventDefault(); document.getElementById('playerChar').classList.add('walking'); createSnakeTrail();
+                clearTimeout(moveTimer); moveTimer = setTimeout(() => document.getElementById('playerChar').classList.remove('walking'), 150);
+                if (['ArrowUp', 'w'].includes(e.key)) playerY -= speed; if (['ArrowDown', 's'].includes(e.key)) playerY += speed; 
+                if (['ArrowLeft', 'a'].includes(e.key)) { playerX -= speed; document.getElementById('playerChar').style.transform = "scaleX(-1)"; }
+                if (['ArrowRight', 'd'].includes(e.key)) { playerX += speed; document.getElementById('playerChar').style.transform = "scaleX(1)"; } updatePlayerPos();
+            }
+        });
+
+        function startMove(dx, dy) { if(isQuestionOpen) return; const player = document.getElementById('playerChar'); if (dx === -1) player.style.transform = "scaleX(-1)"; if (dx === 1) player.style.transform = "scaleX(1)"; player.classList.add('walking'); moveInterval = setInterval(() => { createSnakeTrail(); playerX += dx * speed; playerY += dy * speed; updatePlayerPos(); }, 100); }
+        function stopMove() { clearInterval(moveInterval); document.getElementById('playerChar').classList.remove('walking'); }
+
+        function attackMenu() {
+            playSfx('sfxClick');
+            let opts = Object.keys(usersData).filter(u => u !== currentUser.toLowerCase() && u !== "admin" && usersData[u].online).map(u => `<option value="${u}">${usersData[u].name || u}</option>`).join('');
+            if(!opts) return Swal.fire('Alo!', 'Chưa có nàng thơ nào khác đang online!', 'info');
+            Swal.fire({
+                title: 'Tấn Công',
+                html: `<select id="attackTarget" style="padding:15px; border-radius:15px; font-weight:800; font-size:16px; width:100%; margin-bottom:15px;">${opts}</select>
+                       <div style="display:flex; flex-direction:column; gap:10px;">
+                           <button class="btn-primary" onclick="executeAttack('bomb')" style="background: #ff4757;">💣 Ném Bom Map (Cần 1 Đạn)</button>
+                           <button class="btn-primary" onclick="executeAttack('frog')" style="background: #27ae60;">🐸 Thả Ếch Troll (Miễn phí)</button>
+                       </div>`,
+                showConfirmButton: false, showCloseButton: true
+            });
+        }
+
+        function executeAttack(type) {
+            let target = document.getElementById('attackTarget').value;
+            if (type === 'bomb') {
+                if(userAmmo <= 0 && !isAdmin) return Swal.fire('Hết đạn! 💣', 'Tìm hộp quà để nhặt bom!', 'warning');
+                if(!isAdmin) db.ref('users/' + currentUser.toLowerCase()).update({ ammo: userAmmo - 1 });
+                db.ref('attacks').push({ target: target, attacker: currentUser, type: 'bomb', time: Date.now() });
+                Swal.fire('BÙM!', `Đã ném bom <b>${usersData[target].name||target}</b>!`, 'success'); pushFeed(`Cẩn thận! <b>${currentUser}</b> vừa ném bom vị trí của <b>${usersData[target].name||target}</b>!`, '💣');
+            } else {
+                db.ref('attacks').push({ target: target, attacker: currentUser, type: 'frog', time: Date.now() });
+                Swal.fire('Ọp Ộp!', `Đã thả ếch trêu <b>${usersData[target].name||target}</b>!`, 'success');
+            }
+        }
+        function checkIfBeingAttacked() {}
+
+        // --- 9. FINAL GIFT & GACHA ---
+        function sendMsg() {
+            const input = document.getElementById('guestbookMsg'); const msg = input.value.trim(); if (!msg) return;
+            db.ref('guestbook').push({ user: currentUser, text: msg, time: Date.now() }); input.value = ""; playSfx('sfxClick');
+        }
+
+        function claimGift() {
+            playSfx('sfxWin'); confetti({ particleCount: 200, spread: 100 });
+            if (userProgress < 4 && !isAdmin) { userProgress = 4; db.ref('users/' + currentUser.toLowerCase()).update({ progress: 4 }); }
+            Swal.fire({ title: 'HAPPY WOMEN\'S DAY! 💖', html: 'Mật mã đã giải!<br>Bây giờ hãy ra Sảnh, bấm <b>"Xem thẻ Căn Cước"</b> và mở Vòng Quay nhé!', imageUrl: 'https://media.giphy.com/media/26BRv0ThflsHCqDrG/giphy.gif', imageWidth: 200, confirmButtonText: 'Đã Hiểu!', confirmButtonColor: '#ff7eb3' }).then(() => backToHub());
+        }
+
+        const canvas = document.getElementById('wheelCanvas'); const ctx = canvas.getContext('2d');
+        const wheelPrizes = ["1 Ly Trà Sữa 🧋", "Sai vặt 1 Nam 😈", "1 Hộp Bánh 🍰", "Kẹo Mút 🍭", "Chúc May Mắn 😭", "Tràng Pháo Tay 👏"];
+        const wheelColors = ['#ff758c', '#ff7eb3', '#a18cd1', '#fbc2eb', '#84fab0', '#8fd3f4'];
+        let startAngle = 0; let arc = Math.PI / (wheelPrizes.length / 2); let isSpinning = false;
+
+        function drawWheel() {
+            ctx.clearRect(0,0,320,320);
+            for(let i=0; i<wheelPrizes.length; i++) {
+                let angle = startAngle + i * arc;
+                ctx.fillStyle = wheelColors[i]; ctx.beginPath(); ctx.arc(160, 160, 160, angle, angle + arc, false); ctx.lineTo(160, 160); ctx.fill();
+                ctx.save(); ctx.fillStyle = "white"; ctx.translate(160 + Math.cos(angle + arc/2) * 110, 160 + Math.sin(angle + arc/2) * 110); ctx.rotate(angle + arc/2 + Math.PI/2);
+                ctx.font = "bold 16px Nunito"; ctx.fillText(wheelPrizes[i], -ctx.measureText(wheelPrizes[i]).width/2, 0); ctx.restore();
+            }
+        } initWheel();
+        
+        function spinWheel() {
+            if(isSpinning) return; playSfx('sfxFlip');
+            if(!isAdmin && usersData[currentUser.toLowerCase()] && usersData[currentUser.toLowerCase()].spin >= 1) { return Swal.fire('Hết lượt!', 'Chỉ được quay 1 lần!', 'warning'); }
+            isSpinning = true; let spinTime = 0; let spinTimeTotal = Math.random() * 3000 + 4000; let spinAngleStart = Math.random() * 10 + 10;
+            function rotate() {
+                spinTime += 30; if(spinTime >= spinTimeTotal) { stopRotate(); return; }
+                let spinAngle = spinAngleStart - easeOut(spinTime, 0, spinAngleStart, spinTimeTotal); startAngle += (spinAngle * Math.PI / 180); drawWheel(); requestAnimationFrame(rotate);
+            } rotate();
+        }
+
+        function stopRotate() {
+            isSpinning = false; playSfx('sfxWin'); confetti();
+            let degrees = startAngle * 180 / Math.PI + 90; let arcd = arc * 180 / Math.PI; let index = Math.floor((360 - degrees % 360) / arcd);
+            if(!isAdmin) db.ref('users/' + currentUser.toLowerCase()).update({ spin: 1 });
+            pushFeed(`<b>${currentUser}</b> vừa quay trúng <b>${wheelPrizes[index]}</b>! 🎁`, '🎡'); Swal.fire('Chúc mừng!', `Bạn đã quay trúng: <b>${wheelPrizes[index]}</b>`, 'success');
+        }
+
+        function easeOut(t, b, c, d) { let ts = (t/=d)*t; let tc = ts*t; return b+c*(tc + -3*ts + 3*t); }
+
+    </script>
+</body>
+</html>
